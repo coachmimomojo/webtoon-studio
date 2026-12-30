@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light;
+  font-family: Inter, system-ui, sans-serif;
+  color: #21312d;
+  background: #f3f4ee;
+  font-synthesis: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; display: grid; grid-template-columns: 275px minmax(0, 1fr); min-height: 100vh; }
+aside { background: #fffefb; padding: 28px 23px; border-right: 1px solid #d7dfd7; position: sticky; top: 0; max-height: 100vh; overflow: auto; }
+.brand { color: #265c4d; font-size: .85rem; font-weight: 750; margin: 0 0 23px; }
+h1 { margin: 0; font-size: 1.65rem; letter-spacing: -.035em; }
+.count { color: #4d625a; margin: 7px 0 25px; }
+label { display: block; font-weight: 650; font-size: .86rem; margin: 14px 0; }
+input, select, button { font: inherit; }
+input[type=range], select, input[type=number] { display: block; width: 100%; margin: 6px 0 0; }
+select, input[type=number], button { border: 1px solid #acbdb3; border-radius: 6px; background: #fffefb; color: inherit; padding: 8px; }
+input[type=range], input[type=checkbox] { accent-color: #255a4b; }
+button { font-weight: 650; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+output { float: right; font-weight: 450; }
+.controls { display: flex; align-items: end; gap: 8px; }
+.controls label { flex: 1; margin: 0; }
+.controls button { height: 36px; }
+.export { border-top: 1px solid #d7dfd7; margin-top: 20px; }
+.primary { background: #255a4b; color: white; width: 100%; border-color: #255a4b; }
+main { padding: 28px min(4vw, 32px) 60px; min-width: 0; }
+.scroll { --viewport: 390px; width: min(100%, var(--viewport)); margin: 0 auto; background: #fff; container-type: inline-size; }
+.scroll section { padding-bottom: calc(var(--gap) * .125cqw); scroll-margin-top: 12px; }
+.scroll section:last-child { padding-bottom: 0; }
+.scroll img { display: block; width: 100%; height: auto; background: white; }
+.marker { padding: 9px 10px; font-size: .73rem; background: #e1ece4; font-weight: 750; display: flex; gap: 8px; justify-content: space-between; }
+.marker span { text-align: right; color: #375748; font-weight: 500; }
+.hide-labels .marker { display: none; }
+.empty { display: grid; place-items: center; outline: 1px dashed #a0b2a7; outline-offset: -10px; background: #fafbf7; color: #4c6458; }
+.notice { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 740px; border-radius: 6px; background: #e1ece4; padding: 12px 16px; margin: 0 auto 20px; }
+.problem { background: #f7e3da; color: #782d21; }
+@media (max-width: 720px) {
+  body { display: block; }
+  aside { position: static; max-height: none; border-bottom: 1px solid #d7dfd7; }
+}
