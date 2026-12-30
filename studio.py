@@ -17,6 +17,10 @@ def main():
     add.add_argument("episode")
     add.add_argument("count", type=int)
     add.add_argument("--scene", default="S01")
+    add.add_argument("--unplaced", action="store_true")
+    scene = commands.add_parser("scene", help="Create an outline and script without creating panels")
+    scene.add_argument("episode")
+    scene.add_argument("scene")
     preview = commands.add_parser("serve", help="Open the local scroll preview and exporter")
     preview.add_argument("--port", type=int, default=8765)
     preview.add_argument("--no-browser", action="store_true")
@@ -31,8 +35,10 @@ def main():
             project.initialize()
             print(f"Open this Obsidian vault: {project.vault}")
         elif args.command == "add":
-            ids = project.add(args.episode, args.scene, args.count)
+            ids = project.add(args.episode, args.scene, args.count, unplaced=args.unplaced)
             print(f"Created {len(ids)} blank notes in {args.episode}: {ids[0]} through {ids[-1]}")
+        elif args.command == "scene":
+            print(project.add_scene(args.episode, args.scene))
         elif args.command == "serve":
             serve(project, args.port, not args.no_browser)
         else:

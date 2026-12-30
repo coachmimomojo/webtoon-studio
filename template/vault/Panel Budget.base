@@ -1,0 +1,13 @@
+filters:
+  and:
+    - 'file.inFolder("Panels")'
+    - 'file.ext == "md"'
+    - 'panel != null'
+views:
+  - type: table
+    name: Panel budget
+    order: [file.name, note.episode, note.scene, note.order, note.effort, note.estimate_minutes]
+    sort:
+      - {property: note.episode, direction: ASC}
+      - {property: note.scene, direction: ASC}
+      - {property: note.order, direction: ASC}

@@ -56,7 +56,10 @@ def flatten(image, width):
 def export(project, episode, width=800, slice_height=1280):
     bounded_number(width, "Width", 1, 4000)
     bounded_number(slice_height, "Slice height", 1, 8000)
-    panels = project.panels(episode)
+    all_panels = project.panels(episode)
+    panels = [panel for panel in all_panels if panel.order is not None]
+    if not panels:
+        raise ProjectError("Add a reading order to at least one panel before exporting.")
     root = project.root / "exports" / episode
     root.mkdir(parents=True, exist_ok=True)
     errors = []
@@ -110,7 +113,8 @@ def export(project, episode, width=800, slice_height=1280):
         if used:
             save(used)
         manifest = {"episode": episode, "width": width, "slice_height": slice_height,
-                    "total_height": position, "slices": index, "panels": positions}
+                    "total_height": position, "slices": index, "panels": positions,
+                    "unplaced": [panel.id for panel in all_panels if panel.order is None]}
         (staging / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         destination = root / stamp

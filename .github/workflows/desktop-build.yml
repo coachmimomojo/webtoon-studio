@@ -8,6 +8,10 @@ on:
         type: choice
         options: [both, windows, macos]
         default: both
+      version:
+        description: Installer version
+        type: string
+        default: "0.3.0"
       mac_runner:
         description: Apple silicon runner image
         type: choice
@@ -35,16 +39,19 @@ jobs:
           python -m unittest discover -s tests -v
       - name: Freeze the desktop app
         run: |
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name "Webtoon Studio" --add-data "template:template" --add-data "studio/preview.css:studio" --add-data "blender/webtoon_reference.py:blender" --add-data "packaging/Quick_Start.html:packaging" desktop.py
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name "Webtoon Studio" --add-data "template:template" --add-data "studio/preview.css:studio" --add-data "studio/board.js:studio" --add-data "blender/webtoon_reference.py:blender" --add-data "packaging/Quick_Start.html:packaging" desktop.py
       - name: Build installer
         shell: pwsh
+        env:
+          BUILD_VERSION: ${{ inputs.version }}
         run: |
+          if ($env:BUILD_VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Use a numeric X.Y.Z version" }
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) {
             choco install innosetup --version=6.5.4 --yes --no-progress
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed" }
           }
-          & $iscc packaging\windows.iss
+          & $iscc "/DAppVersion=$env:BUILD_VERSION" packaging\windows.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed" }
       - name: Install and test the packaged app
         shell: pwsh
@@ -81,7 +88,7 @@ jobs:
           python -m unittest discover -s tests -v
       - name: Freeze the desktop app
         run: |
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name "Webtoon Studio" --add-data "template:template" --add-data "studio/preview.css:studio" --add-data "blender/webtoon_reference.py:blender" --add-data "packaging/Quick_Start.html:packaging" desktop.py
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name "Webtoon Studio" --add-data "template:template" --add-data "studio/preview.css:studio" --add-data "studio/board.js:studio" --add-data "blender/webtoon_reference.py:blender" --add-data "packaging/Quick_Start.html:packaging" desktop.py
       - name: Build and test the disk image
         run: |
           mkdir -p release mac-stage

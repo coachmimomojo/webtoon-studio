@@ -8,6 +8,7 @@ import yaml
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "template"
 IDENTIFIER = re.compile(r"[A-Z][A-Z0-9]{0,23}")
+EFFORTS = ("Hero", "Standard", "Simple")
 STATUSES = ("Planned", "Boarded", "Reference", "Drawing", "Review", "Ready")
 
 
@@ -26,10 +27,12 @@ class Panel:
     episode: str
     id: str
     scene: str
-    order: int
+    order: int | None
     status: str
     gap: int
     placeholder_height: int
+    effort: str = ""
+    minutes: int = 0
 
 
 class UniqueKeysLoader(yaml.SafeLoader):
@@ -70,6 +73,7 @@ class Project:
         self.root = Path(root).expanduser().resolve()
         self.vault = self.root / "vault"
         self.notes = self.vault / "Panels"
+        self.scenes = self.vault / "Scenes"
 
     def initialize(self):
         self.root.mkdir(parents=True, exist_ok=True)
@@ -79,16 +83,55 @@ class Project:
         for directory in (self.notes, self.vault / "Thumbnails", self.root / "art", self.root / "exports"):
             directory.mkdir()
 
+    def prepare_workspace(self):
+        self.require()
+        for name in ("Series Plan.md", "Episode Plan.md", "Panel Budget.base"):
+            source = TEMPLATE / "vault" / name
+            try:
+                with (self.vault / name).open("xb") as destination:
+                    destination.write(source.read_bytes())
+            except FileExistsError:
+                pass
+        (self.root / "assets").mkdir(exist_ok=True)
+
     def require(self):
         if not self.notes.is_dir() or not (self.vault / "Panels.base").is_file():
             raise ProjectError(f"No webtoon project at {self.root}. Run init first.")
 
     def episodes(self):
         self.require()
-        return sorted({identifier(path.name, "Episode folder") for path in self.notes.iterdir()
-                       if path.is_dir() and any(path.glob("*.md"))})
+        episodes = {path.name for path in self.notes.iterdir()
+                    if path.is_dir() and any(path.glob("*.md"))}
+        if self.scenes.is_dir():
+            episodes.update(path.name for path in self.scenes.iterdir()
+                            if path.is_dir() and any(self.valid_scenes(path.name)))
+        return sorted(identifier(name, "Episode folder") for name in episodes)
 
-    def panels(self, episode):
+    def valid_scenes(self, episode):
+        identifier(episode, "Episode")
+        return sorted(path.name for path in (self.scenes / episode).glob("*")
+                      if path.is_dir() and IDENTIFIER.fullmatch(path.name)
+                      and any((path / name).is_file() for name in ("Outline.md", "Script.md")))
+
+    def add_scene(self, episode, scene):
+        self.require()
+        identifier(episode, "Episode")
+        identifier(scene, "Scene")
+        folder = self.scenes / episode / scene
+        folder.mkdir(parents=True, exist_ok=True)
+        notes = {
+            "Outline.md": "# Scene outline\n\n## Purpose\n\n## Beats\n\n## Visual and continuity notes\n",
+            "Script.md": "# Scene script\n\n## Action and dialogue\n",
+        }
+        for name, body in notes.items():
+            try:
+                with (folder / name).open("x", encoding="utf-8") as note:
+                    note.write(body)
+            except FileExistsError:
+                pass
+        return folder
+
+    def panel_index(self, episode):
         identifier(episode, "Episode")
         self.require()
         panels = []
@@ -100,23 +143,41 @@ class Project:
                 panel_id = identifier(fields.get("panel"), "Panel")
                 if panel_id != path.stem or fields.get("episode") != episode:
                     raise ProjectError("Panel ID and episode must match the filename and folder")
-                order = bounded_number(fields.get("order"), "order", 1, 999999)
-                if order in seen:
-                    raise ProjectError(f"Reading order {order} is already used in {episode}")
+                order = fields.get("order")
+                if order is not None:
+                    try:
+                        order = bounded_number(order, "order", 1, 999999)
+                    except ProjectError as exc:
+                        errors.append(f"{path.name} — {exc}")
+                        order = None
+                if order is not None and order in seen:
+                    errors.append(f"{path.name} — Reading order {order} is already used in {episode}")
                 status = fields.get("status")
                 if status not in STATUSES:
-                    raise ProjectError(f"status must be one of {', '.join(STATUSES)}")
+                    status = "Planned"
+                effort = fields.get("effort")
+                if effort not in EFFORTS:
+                    effort = ""
+                minutes = fields.get("estimate_minutes")
+                if type(minutes) is not int or not 0 <= minutes <= 10000:
+                    minutes = 0
                 panels.append(Panel(episode, panel_id, identifier(fields.get("scene"), "Scene"), order, status,
                                     bounded_number(fields.get("gap_after", 80), "gap_after", 0, 10000),
-                                    bounded_number(fields.get("placeholder_height", 600), "placeholder_height", 1, 10000)))
-                seen.add(order)
+                                    bounded_number(fields.get("placeholder_height", 600), "placeholder_height", 1, 10000),
+                                    effort, minutes))
+                if order is not None:
+                    seen.add(order)
             except (ProjectError, OSError, UnicodeError) as exc:
                 errors.append(f"{path.name} — {exc}")
+        return sorted(panels, key=lambda panel: (panel.order is None, panel.order or 0, panel.id)), errors
+
+    def panels(self, episode, allow_empty=False):
+        panels, errors = self.panel_index(episode)
         if errors:
             raise ProjectError("\n".join(errors))
-        if not panels:
+        if not panels and not allow_empty:
             raise ProjectError(f"No panels in {episode}")
-        return sorted(panels, key=lambda panel: panel.order)
+        return panels
 
     def thumb(self, panel):
         return self.vault / "Thumbnails" / panel.episode / f"{panel.id}.png"
@@ -127,29 +188,31 @@ class Project:
     def final(self, panel):
         return self.art(panel) / f"{panel.id}.png"
 
-    def add(self, episode, scene, count):
+    def add(self, episode, scene, count, unplaced=False):
         identifier(episode, "Episode")
         identifier(scene, "Scene")
         bounded_number(count, "count", 1, 1000)
         self.require()
         folder = self.notes / episode
         folder.mkdir(exist_ok=True)
-        current = self.panels(episode) if any(folder.glob("*.md")) else []
-        number = max((int(panel.id[1:]) for panel in current
-                      if re.fullmatch(r"P[0-9]+", panel.id)), default=0)
-        last_order = max((panel.order for panel in current), default=0)
-        if last_order + count * 10 > 999999:
+        current, _ = self.panel_index(episode)
+        number = max((int(path.stem[1:]) for path in folder.glob("*.md")
+                      if re.fullmatch(r"P[0-9]+", path.stem)), default=0)
+        last_order = max((panel.order for panel in current if panel.order is not None), default=0)
+        if not unplaced and last_order + count * 10 > 999999:
             raise ProjectError("Reading order is full. Renumber the current panels before continuing.")
+        self.add_scene(episode, scene)
         names = []
         (self.vault / "Thumbnails" / episode).mkdir(parents=True, exist_ok=True)
         for offset in range(1, count + 1):
             panel_id = f"P{number + offset:04}"
-            panel = Panel(episode, panel_id, scene, last_order + offset * 10, "Planned", 80, 600)
+            panel = Panel(episode, panel_id, scene, None if unplaced else last_order + offset * 10, "Planned", 80, 600)
+            position = "" if panel.order is None else f" {panel.order}"
             text = (
-                f'---\nepisode: {episode}\nscene: {scene}\npanel: {panel_id}\norder: {panel.order}\n'
-                f'status: Planned\ngap_after: 80\nplaceholder_height: 600\n'
+                f'---\nepisode: {episode}\nscene: {scene}\npanel: {panel_id}\norder:{position}\n'
+                f'status: Planned\neffort:\nestimate_minutes:\ngap_after: 80\nplaceholder_height: 600\n'
                 f'thumbnail: "[[Thumbnails/{episode}/{panel_id}.png]]"\n---\n'
-                f'# {panel_id}\n\n## Thumbnail\n\n![[Thumbnails/{episode}/{panel_id}.png]]\n\n'
+                f'# {panel_id}\n\n[[Scenes/{episode}/{scene}/Outline|Scene outline]] · [[Scenes/{episode}/{scene}/Script|Scene script]]\n\n## Thumbnail\n\n![[Thumbnails/{episode}/{panel_id}.png]]\n\n'
                 '## Framing and action\n\n\n## Dialogue and lettering\n\n\n## Continuity and revision notes\n\n'
                 f'\n## Files\n\n`art/{episode}/{panel_id}/`\n'
             )

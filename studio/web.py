@@ -1,113 +1,23 @@
-"""A loopback-only preview, with publishing actions initiated by the artist."""
-from html import escape
+"""Loopback-only artist workspace and publisher."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
 from pathlib import Path
 import secrets
-from urllib.parse import parse_qs, urlsplit
-import webbrowser
+import shutil
 from threading import Timer
+from urllib.parse import parse_qs, quote, unquote, urlsplit
+import webbrowser
 
-from studio.images import dimensions, export
+from studio.board import page
+from studio.images import export
 from studio.project import Panel, ProjectError, identifier
-
-CSS = Path(__file__).with_name("preview.css").read_text(encoding="utf-8")
-SCRIPT = """
-const scroll = document.querySelector('.scroll');
-const scale = document.querySelector('#viewport');
-const markers = document.querySelector('#markers');
-const jump = document.querySelector('#jump');
-if (scale) scale.addEventListener('input', () => {
-    scroll.style.setProperty('--viewport', scale.value + 'px');
-    document.querySelector('#width-label').textContent = scale.value + ' px';
-});
-if (markers) markers.addEventListener('change', () => {
-    scroll.classList.toggle('hide-labels', !markers.checked);
-});
-if (jump) jump.addEventListener('change', () => {
-    document.getElementById(jump.value)?.scrollIntoView();
-});
-"""
-
-
-def page(project, episode="", token="", message="", failed=False):
-    episodes = project.episodes()
-    current = episode or (episodes[0] if episodes else "")
-    options = "".join(
-        f'<option {"selected" if e == current else ""}>{escape(e)}</option>' for e in episodes
-    )
-    message_html = f'<p class="notice {"problem" if failed else ""}" role="status">{escape(message)}</p>' if message else ""
-    ready = 0
-    cards = []
-    targets = []
-    if current:
-        try:
-            panels = project.panels(current)
-        except ProjectError as exc:
-            message_html += f'<p class="notice problem" role="alert">{escape(str(exc))}</p>'
-            panels = []
-        for panel in panels:
-            final = project.final(panel)
-            thumb = project.thumb(panel)
-            kind = "Awaiting artwork"
-            height = panel.placeholder_height
-            source = ""
-            if final.is_file():
-                try:
-                    image_width, image_height = dimensions(final)
-                    source = f"/images/final/{panel.episode}/{panel.id}"
-                    kind = "Final PNG"
-                    ready += 1
-                except ProjectError:
-                    kind = "Unreadable final PNG"
-            if not source and thumb.is_file():
-                try:
-                    image_width, image_height = dimensions(thumb)
-                    source = f"/images/thumbnail/{panel.episode}/{panel.id}"
-                    kind += " · thumbnail"
-                except ProjectError:
-                    kind += " · unreadable thumbnail"
-            image = (f'<img src="{source}" alt="Panel {panel.id}" width="{image_width}" height="{image_height}" loading="lazy">'
-                     if source else f'<div class="empty" style="aspect-ratio:800/{height}">{panel.id}</div>')
-            cards.append(
-                f'<section id="{panel.id}" aria-label="{panel.id}" style="--gap:{panel.gap}">'
-                f'<div class="marker">{panel.id} <span>{panel.scene} · {escape(panel.status)} · {kind}</span></div>'
-                f'{image}</section>'
-            )
-            targets.append(f'<option>{panel.id}</option>')
-
-    if not cards:
-        cards.append('<p class="notice">No panels to preview. Add panel notes and reload.</p>')
-    title = f"Episode {escape(current)}" if current else "Episode preview"
-    controls = ""
-    if episodes:
-        controls = f"""
-        <form method="get" class="controls">
-          <label>Episode <select name="episode">{options}</select></label>
-          <button>Load</button>
-        </form>
-        <label>Jump to panel <select id="jump"><option value="">Choose panel</option>{"".join(targets)}</select></label>
-        <label>Preview width <output id="width-label">390 px</output>
-          <input id="viewport" type="range" min="300" max="900" step="10" value="390">
-        </label>
-        <label class="check"><input id="markers" type="checkbox" checked> Panel labels</label>
-        <form method="post" action="/export" class="export">
-          <input type="hidden" name="token" value="{token}">
-          <input type="hidden" name="episode" value="{escape(current, quote=True)}">
-          <label>Width <input name="width" type="number" min="1" max="4000" value="800" required></label>
-          <label>Slice height <input name="height" type="number" min="1" max="8000" value="1280" required></label>
-          <button class="primary" {"disabled" if not ready or ready != len(targets) else ""}>Export PNG slices</button>
-        </form>"""
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1"><title>Webtoon Studio</title>
-    <style>{CSS}</style></head><body>
-    <aside><p class="brand">Webtoon Studio</p><h1>{title}</h1>
-    <p class="count">{ready} of {len(targets)} final PNGs</p>{controls}</aside>
-    <main>{message_html}<div class="scroll">{"".join(cards)}</div></main>
-    <script>{SCRIPT}</script></body></html>"""
+from studio.workspace import (ART_FILES, PICTURES, episode_panel, imported, save_lettering,
+                              scene_folder, shelf_folder, sketch_folder)
 
 
 def create_server(project, port=0):
-    project.require()
+    project.prepare_workspace()
     token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
@@ -122,13 +32,13 @@ def create_server(project, port=0):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
-                             "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
+                             "default-src 'none'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; "
                              "script-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(body)
 
         def html(self, episode="", message="", failed=False, status=200):
-            output = page(project, episode, token, message, failed)
+            output = page(project, episode, token, message, failed, mode="proof")
             self.send_payload(output.encode(), "text/html; charset=utf-8", status)
 
         def check_host(self):
@@ -140,55 +50,138 @@ def create_server(project, port=0):
         def do_GET(self):
             if not self.check_host():
                 return
-            url = urlsplit(self.path)
-            if url.path == "/":
+            request = urlsplit(self.path)
+            if request.path == "/":
+                fields = parse_qs(request.query)
                 try:
-                    self.html(parse_qs(url.query).get("episode", [""])[0])
-                except ProjectError as exc:
+                    output = page(project, token=token, **{key: fields[key][0]
+                                                           for key in ("episode", "mode", "scene", "panel") if key in fields})
+                    self.send_payload(output.encode(), "text/html; charset=utf-8")
+                except (ProjectError, OSError) as exc:
                     self.send_payload(str(exc).encode(), "text/plain; charset=utf-8", 400)
                 return
-            parts = url.path.split("/")
-            if len(parts) != 5 or parts[1] != "images" or parts[2] not in ("final", "thumbnail"):
-                self.send_error(404)
-                return
+            parts = [unquote(part) for part in request.path.split("/")[1:]]
             try:
-                episode = identifier(parts[3], "Episode")
-                panel_id = identifier(parts[4], "Panel")
-                if not (project.notes / episode / f"{panel_id}.md").is_file():
-                    self.send_error(404)
-                    return
-                panel = Panel(episode, panel_id, "", 0, "", 0, 0)
-                image = project.final(panel) if parts[2] == "final" else project.thumb(panel)
-                self.send_payload(image.read_bytes(), "image/png")
+                path = self.image_path(parts)
+                if not path.is_file() or path.is_symlink():
+                    raise FileNotFoundError
+                mime = PICTURES.get(path.suffix.lower(), "application/octet-stream")
+                with path.open("rb") as image:
+                    self.send_response(200)
+                    self.send_header("Content-Type", mime)
+                    self.send_header("Content-Length", str(os.fstat(image.fileno()).st_size))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    if mime == "application/octet-stream":
+                        self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(path.name, safe='')}")
+                    self.end_headers()
+                    shutil.copyfileobj(image, self.wfile)
             except (ProjectError, OSError):
                 self.send_error(404)
+
+        def image_path(self, parts):
+            if len(parts) == 4 and parts[0] == "images" and parts[1] in ("final", "thumbnail"):
+                _, kind, episode, panel_id = parts
+                identifier(episode, "Episode")
+                identifier(panel_id, "Panel")
+                if not (project.notes / episode / f"{panel_id}.md").is_file():
+                    raise FileNotFoundError
+                panel = Panel(episode, panel_id, "", 0, "", 0, 0)
+                return project.final(panel) if kind == "final" else project.thumb(panel)
+            if parts and parts[0] == "images":
+                kind = parts[1] if len(parts) > 1 else ""
+                name = parts[-1]
+                if not name or name in (".", "..") or "/" in name or chr(92) in name or name.startswith("."):
+                    raise FileNotFoundError
+                if len(parts) == 5 and kind in ("comp", "sketch") and Path(name).suffix.lower() in PICTURES:
+                    episode, identity = parts[2:4]
+                    folder = (scene_folder(project, episode, identity) / "Comps" if kind == "comp"
+                              else sketch_folder(project, episode, identity))
+                    return folder / name
+                if len(parts) == 4 and kind == "asset" and Path(name).suffix.lower() in PICTURES.keys() | ART_FILES:
+                    return shelf_folder(project, parts[2]) / name
+            raise FileNotFoundError
 
         def do_POST(self):
             if not self.check_host():
                 return
-            if self.path != "/export":
-                self.send_error(404)
-                return
             if self.headers.get("Origin") != f"http://{self.server.authority}":
                 self.send_error(403)
                 return
+            parts = self.path.strip("/").split("/")
+            action = parts[0]
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 4096:
-                    raise ValueError
+            except ValueError:
+                self.send_error(400)
+                return
+            if action in ("lettering", "import"):
+                supplied = self.headers.get("X-Studio-Token", "").encode()
+                if not secrets.compare_digest(supplied, token.encode()):
+                    self.send_error(403)
+                    return
+                try:
+                    result = self.write_draft(parts, length)
+                except (ValueError, OSError) as exc:
+                    self.send_payload(json.dumps({"error": str(exc)}).encode(), "application/json", 400)
+                else:
+                    self.send_payload(json.dumps(result).encode(), "application/json")
+                return
+            if self.path not in ("/export", "/scene"):
+                self.send_error(404)
+                return
+            if not 0 < length <= 4096:
+                self.send_error(400)
+                return
+            try:
                 fields = parse_qs(self.rfile.read(length).decode())
-            except (ValueError, UnicodeError):
+            except UnicodeError:
                 self.send_error(400)
                 return
             if not secrets.compare_digest(fields.get("token", [""])[0].encode(), token.encode()):
                 self.send_error(403)
                 return
-            episode = fields.get("episode", [""])[0]
+            episode = fields.get("episode", [""])[0].strip().upper()
             try:
-                folder = export(project, episode, int(fields["width"][0]), int(fields["height"][0]))
-                self.html(episode, f"Exported to {folder}")
+                episode = identifier(episode, "Episode")
+                if action == "scene":
+                    scene = fields.get("scene", [""])[0].strip().upper()
+                    project.add_scene(episode, scene)
+                    self.send_response(303)
+                    self.send_header("Location", f"/?episode={episode}&scene={scene}&mode=draft")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                else:
+                    folder = export(project, episode, int(fields["width"][0]), int(fields["height"][0]))
+                    self.html(episode, f"Exported to {folder}")
             except (ValueError, KeyError, OSError) as exc:
-                self.html(episode, str(exc), failed=True, status=400)
+                safe_episode = episode if episode in project.episodes() else ""
+                self.html(safe_episode, str(exc), failed=True, status=400)
+
+        def write_draft(self, parts, length):
+            if parts[0] == "lettering" and len(parts) == 3:
+                if not 0 < length <= 32768:
+                    raise ProjectError("The lettering request is too large.")
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ProjectError("Invalid lettering request.")
+                return {"revision": save_lettering(project, parts[1], parts[2], payload.get("balloons"),
+                                                   payload.get("revision"))}
+            if parts[:2] == ["import", "asset"] and len(parts) == 3:
+                folder = shelf_folder(project, parts[2])
+                allowed = PICTURES.keys() | ART_FILES
+            elif parts[:2] == ["import", "comp"] and len(parts) == 4:
+                folder = project.add_scene(parts[2], parts[3]) / "Comps"
+                allowed = PICTURES
+            elif parts[:2] == ["import", "sketch"] and len(parts) == 4:
+                episode_panel(project, parts[2], parts[3])
+                folder = sketch_folder(project, parts[2], parts[3])
+                allowed = PICTURES
+            else:
+                raise ProjectError("Choose an asset, scene comp, or sketch destination.")
+            name = unquote(self.headers.get("X-Studio-Filename", ""))
+            path = imported(folder, name, allowed, self.rfile, length)
+            return {"name": path.name}
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.authority = f"127.0.0.1:{server.server_port}"

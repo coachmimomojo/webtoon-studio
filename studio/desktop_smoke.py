@@ -22,7 +22,9 @@ def run(report, addon, quick_start):
         with tempfile.TemporaryDirectory() as temp:
             project = Project(Path(temp) / "Example Project")
             project.initialize()
+            project.add_scene("E01", "S02")
             project.add("E01", "S01", 2)
+            project.add("E01", "S02", 1, unplaced=True)
             for panel in project.panels("E01"):
                 Image.new("RGB", (20, 20), "white").save(project.final(panel))
             with create_server(project) as server:
@@ -33,6 +35,7 @@ def run(report, addon, quick_start):
                     with urlopen(url, timeout=8) as response:
                         html = response.read().decode()
                     assert "2 of 2 final PNGs" in html
+                    assert "Unplaced panels" in html and "Scene S02" in html and "Asset shelf" in html
                     token = re.search(r'name="token" value="([^"]+)"', html).group(1)
                     data = urlencode({"token": token, "episode": "E01", "width": 20, "height": 30}).encode()
                     request = Request(url + "/export", data=data, headers={"Origin": url})
