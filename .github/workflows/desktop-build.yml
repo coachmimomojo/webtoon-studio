@@ -2,12 +2,24 @@ name: Build desktop downloads
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Operating system to build
+        type: choice
+        options: [both, windows, macos]
+        default: both
+      mac_runner:
+        description: Apple silicon runner image
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
 
 permissions:
   contents: read
 
 jobs:
   windows:
+    if: inputs.platform != 'macos'
     name: Windows x64 setup
     runs-on: windows-2025
     timeout-minutes: 25
@@ -52,8 +64,9 @@ jobs:
           if-no-files-found: error
 
   macos:
+    if: inputs.platform != 'windows'
     name: macOS Apple silicon disk image
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac_runner }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
