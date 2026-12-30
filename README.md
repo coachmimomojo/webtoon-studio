@@ -41,7 +41,7 @@ Draft imports keep earlier versions. Rough lettering is for the draft board. Sav
 
 ## Where to publish your webtoon
 
-All four platforms below offer free self-publishing. The fee column distinguishes the cost to post from optional paid plans and revenue sharing. File sizes are in pixels. Details checked December 29, 2026.
+All four platforms below offer free self-publishing. The fee column distinguishes the cost to post from optional paid plans and revenue sharing. Image dimensions are in pixels. Details checked December 29, 2026.
 
 | Platform | What to prepare | Episode upload | Creator fees and monetization |
 | --- | --- | --- | --- |
