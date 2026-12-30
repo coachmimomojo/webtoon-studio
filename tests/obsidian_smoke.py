@@ -1,6 +1,7 @@
 """Exercise the real Obsidian views against a disposable vault in CI."""
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import time
@@ -46,14 +47,31 @@ def verify(project):
         tab.click()
         page.get_by_text("Storyboard", exact=True).last.click()
         expect(base.get_by_text("P0001", exact=True)).to_be_visible()
-        expect(base.locator("img[src*='P0001']")).to_have_count(1)
+        covers = base.locator(".bases-cards-cover")
+        expect(covers).to_have_count(2)
+        for cover in covers.all():
+            expect(cover).to_have_css("background-image", re.compile(r"url\("))
         page.get_by_text("Storyboard", exact=True).last.click()
         page.get_by_text("Production", exact=True).last.click()
         planned = base.get_by_text("P0001", exact=True)
         drawing = base.get_by_text("Drawing", exact=True)
         expect(planned).to_be_visible()
         expect(drawing).to_be_visible()
-        print("Obsidian smoke passed: panel index, thumbnail storyboard, and production Kanban.")
+        columns = base.locator(".bases-kanban-column")
+        moving = columns.filter(has_text="Planned").get_by_text("P0001", exact=True)
+        destination = columns.filter(has=base.get_by_text("P0002", exact=True)).get_by_text("P0002", exact=True)
+        expect(moving).to_be_visible()
+        expect(destination).to_be_visible()
+        moving.drag_to(destination)
+        for _ in range(15):
+            content = (project.notes / "E01" / "P0001.md").read_text(encoding="utf-8")
+            if "status: Drawing" in content:
+                break
+            time.sleep(0.4)
+        else:
+            raise AssertionError("Moving the card to Drawing did not update the panel note")
+        assert "order: 10" in content
+        print("Obsidian smoke passed: storyboard thumbnails and a Kanban move that preserves reading order.")
 
 
 if __name__ == "__main__":
