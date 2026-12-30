@@ -7,7 +7,7 @@ A local production workflow for a human-written and human-drawn webtoon. Plan an
 Open [GitHub Releases](https://github.com/coachmimomojo/webtoon-studio/releases/latest) and choose the download for your operating system.
 
 - **Windows x64:** run `Webtoon-Studio-Setup-Windows-x64.exe` and open **Webtoon Studio** from Start.
-- **macOS with Apple silicon:** open `Webtoon-Studio-macOS-arm64.dmg`, drag the app into Applications, and open it there.
+- **macOS with Apple silicon:** when the Mac build appears under the release assets, open `Webtoon-Studio-macOS-arm64.dmg`, drag the app into Applications, and open it there.
 
 The downloads bundle the helper’s runtime. Open **Quick Start** in the app for the workflow. Install Obsidian, Blender, and Krita separately. Use **Save Blender Add-on** in the desktop app to get the small file that Blender installs.
 
