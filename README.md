@@ -13,6 +13,12 @@ Open [GitHub Releases](https://github.com/coachmimomojo/webtoon-studio/releases/
 
 Install **Obsidian 1.14 or later**, **Blender 4.3 or later**, and **Krita** separately. The desktop download bundles the runtime. The Windows installer is unsigned and the Mac app is ad hoc signed.
 
+## Workflow walkthrough
+
+[![Watch the 1:41 captioned Webtoon Studio walkthrough](docs/media/workflow-poster.png)](https://github.com/coachmimomojo/webtoon-studio/releases/download/v0.3.0/Webtoon-Studio-Workflow.mp4)
+
+The video follows scene work, unplaced panels, and the Asset shelf through to the finished scroll. All story and artwork are made by the artist.
+
 ## Start a project
 
 1. Open **Webtoon Studio** and choose **New Project**. Click **Quick Start** for the setup and file handoffs.
