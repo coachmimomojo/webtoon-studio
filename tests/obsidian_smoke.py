@@ -1,0 +1,64 @@
+"""Exercise the real Obsidian views against a disposable vault in CI."""
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+from playwright.sync_api import expect, sync_playwright
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from studio.project import Project
+
+
+def prepare(project):
+    project.initialize()
+    project.add("E01", "S01", 2)
+    for panel in project.panels("E01"):
+        Image.new("RGB", (32, 24), "white").save(project.thumb(panel))
+    note_path = project.notes / "E01" / "P0002.md"
+    note_path.write_text(note_path.read_text().replace("status: Planned", "status: Drawing"), encoding="utf-8")
+    settings = project.vault / ".obsidian"
+    settings.mkdir()
+    (settings / "core-plugins.json").write_text(json.dumps({"bases": True, "file-explorer": True}), encoding="utf-8")
+    appdata = Path(os.environ["APPDATA"]) / "obsidian"
+    appdata.mkdir(exist_ok=True)
+    prefs = {"vaults": {"studiofixture": {"path": str(project.vault), "ts": int(time.time() * 1000), "open": True}}}
+    (appdata / "obsidian.json").write_text(json.dumps(prefs), encoding="utf-8")
+
+
+def verify(project):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.connect_over_cdp("http://127.0.0.1:19222")
+        context = browser.contexts[0]
+        page = context.pages[0]
+        page.locator(".workspace").wait_for(timeout=20000)
+        page.evaluate("""async () => {
+            const file = app.vault.getAbstractFileByPath('Panels.base');
+            if (!file) throw new Error('Studio vault is not open');
+            await app.workspace.getLeaf(false).openFile(file);
+        }""")
+        base = page.locator(".bases-view").last
+        expect(base.get_by_text("P0001", exact=True)).to_be_visible(timeout=15000)
+        expect(base.get_by_text("P0002", exact=True)).to_be_visible()
+        tab = page.get_by_text("Panel index", exact=True).last
+        tab.click()
+        page.get_by_text("Storyboard", exact=True).last.click()
+        expect(base.get_by_text("P0001", exact=True)).to_be_visible()
+        expect(base.locator("img[src*='P0001']")).to_have_count(1)
+        page.get_by_text("Storyboard", exact=True).last.click()
+        page.get_by_text("Production", exact=True).last.click()
+        planned = base.get_by_text("P0001", exact=True)
+        drawing = base.get_by_text("Drawing", exact=True)
+        expect(planned).to_be_visible()
+        expect(drawing).to_be_visible()
+        print("Obsidian smoke passed: panel index, thumbnail storyboard, and production Kanban.")
+
+
+if __name__ == "__main__":
+    project = Project(sys.argv[2])
+    if sys.argv[1] == "prepare":
+        prepare(project)
+    else:
+        verify(project)
