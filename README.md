@@ -15,7 +15,9 @@ Install **Obsidian 1.14 or later**, **Blender 4.3 or later**, and **Krita** sepa
 
 ## Workflow walkthrough
 
-[![Watch the 1:41 captioned Webtoon Studio walkthrough](docs/media/workflow-poster.png)](https://github.com/coachmimomojo/webtoon-studio/releases/download/v0.3.0/Webtoon-Studio-Workflow.mp4)
+https://github.com/user-attachments/assets/ce92f230-05b1-40fa-9ab5-47be316f6610
+
+[Open the 1:41 captioned video in its own tab](https://github.com/user-attachments/assets/ce92f230-05b1-40fa-9ab5-47be316f6610)
 
 The video follows scene work, unplaced panels, and the Asset shelf through to the finished scroll. All story and artwork are made by the artist.
 
