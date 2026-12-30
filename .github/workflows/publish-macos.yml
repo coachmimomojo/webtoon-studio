@@ -1,4 +1,4 @@
-name: Attach tested macOS build to 0.2.0
+name: Attach tested macOS build to 0.3.0
 
 on:
   workflow_run:
@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: publish-macos-0.2.0
+  group: publish-macos-0.3.0
 
 jobs:
   attach:
@@ -19,7 +19,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'workflow_dispatch' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      (github.event.workflow_run.id == 52670681280 || github.event.workflow_run.id == 52671570502)
+      github.event.workflow_run.id == 52674265510
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -32,13 +32,13 @@ jobs:
         run: |
           set -euo pipefail
           file=Webtoon-Studio-macOS-arm64.dmg
-          if gh release view v0.2.0 --json assets --jq '.assets[].name' | grep -Fxq "$file"; then
+          if gh release view v0.3.0 --json assets --jq '.assets[].name' | grep -Fxq "$file"; then
             echo "The Mac asset is already present."
             exit 0
           fi
           gh run download "$RUN_ID" --name macos-arm64
           test -s "$file"
-          gh release download v0.2.0 --pattern SHA256SUMS.txt
+          gh release download v0.3.0 --pattern SHA256SUMS.txt
           sha256sum "$file" >> SHA256SUMS.txt
-          gh release upload v0.2.0 "$file"
-          gh release upload v0.2.0 SHA256SUMS.txt --clobber
+          gh release upload v0.3.0 "$file"
+          gh release upload v0.3.0 SHA256SUMS.txt --clobber

@@ -129,4 +129,3 @@ def save_lettering(project, episode, panel, balloons, revision):
             writing.write_bytes(data)
             writing.replace(path)
     return hashlib.sha256(data).hexdigest()
-
