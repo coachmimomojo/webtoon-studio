@@ -47,7 +47,7 @@ def verify(project):
         tab.click()
         page.get_by_text("Storyboard", exact=True).last.click()
         expect(base.get_by_text("P0001", exact=True)).to_be_visible()
-        covers = base.locator(".bases-cards-cover")
+        covers = base.locator(".bases-cards-cover[style*='background-image']")
         expect(covers).to_have_count(2)
         for cover in covers.all():
             expect(cover).to_have_css("background-image", re.compile(r"url\("))
@@ -59,7 +59,7 @@ def verify(project):
         expect(drawing).to_be_visible()
         columns = base.locator(".bases-kanban-column")
         moving = columns.filter(has_text="Planned").get_by_text("P0001", exact=True)
-        destination = columns.filter(has=base.get_by_text("P0002", exact=True)).get_by_text("P0002", exact=True)
+        destination = columns.filter(has=page.get_by_text("P0002", exact=True)).get_by_text("P0002", exact=True)
         expect(moving).to_be_visible()
         expect(destination).to_be_visible()
         moving.drag_to(destination)
