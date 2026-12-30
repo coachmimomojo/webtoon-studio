@@ -1,5 +1,7 @@
 # Webtoon Studio
 
+Start with [[Series Plan]] and duplicate [[Episode Plan]] for each episode. The prompts and checklist are blank for the author and artist to fill in.
+
 Open [[Panels.base]] and switch among **Panel index**, **Storyboard**, and **Production**. Enable the Bases core plugin if needed. Production uses the built-in Kanban layout in Obsidian 1.14 and later.
 
 - **Panel index** holds the editable episode, scene, order, status, and spacing.

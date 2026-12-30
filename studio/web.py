@@ -106,11 +106,15 @@ def page(project, episode="", token="", message="", failed=False):
     <script>{SCRIPT}</script></body></html>"""
 
 
-def serve(project, port, launch=True):
+def create_server(project, port=0):
     project.require()
     token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            # Windowed packages have no stderr stream.
+            pass
+
         def send_payload(self, body, mime, status=200):
             self.send_response(status)
             self.send_header("Content-Type", mime)
@@ -186,8 +190,13 @@ def serve(project, port, launch=True):
             except (ValueError, KeyError, OSError) as exc:
                 self.html(episode, str(exc), failed=True, status=400)
 
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
-        server.authority = f"127.0.0.1:{server.server_port}"
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.authority = f"127.0.0.1:{server.server_port}"
+    return server
+
+
+def serve(project, port, launch=True):
+    with create_server(project, port) as server:
         url = f"http://{server.authority}/"
         print(f"Webtoon Studio: {url}", flush=True)
         if launch:

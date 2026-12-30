@@ -2,7 +2,18 @@
 
 A local production workflow for a human-written and human-drawn webtoon. Plan and track panels in Obsidian, stage your own 3D references in Blender, draw in Krita, and assemble the finished episode in a browser. The repository ships blank notes and tools. The artist creates the script, set, poses, thumbnails, drawings, and lettering.
 
-## Install after cloning
+## Install the desktop app
+
+Open [GitHub Releases](https://github.com/coachmimomojo/webtoon-studio/releases/latest) and choose the download for your operating system.
+
+- **Windows x64:** run `Webtoon-Studio-Setup-Windows-x64.exe` and open **Webtoon Studio** from Start.
+- **macOS with Apple silicon:** open `Webtoon-Studio-macOS-arm64.dmg`, drag the app into Applications, and open it there.
+
+The downloads bundle the helper’s runtime. Open **Quick Start** in the app for the workflow. Install Obsidian, Blender, and Krita separately. Use **Save Blender Add-on** in the desktop app to get the small file that Blender installs.
+
+The Windows installer has no commercial code-signing certificate. The Mac build is ad hoc signed and is not notarized. A verified publisher signature would require separate signing credentials.
+
+## Developer setup from source
 
 Install Python 3.10 or later, Obsidian 1.14 or later with its Bases core plugin, Blender 4.3 or later, and Krita. In a terminal at the root of the cloned repo, create a virtual environment.
 
@@ -23,7 +34,7 @@ py -3 -m venv .venv
 
 On Windows without activation, replace `python` in the steps below with `.\.venv\Scripts\python.exe`.
 
-Use a project folder outside the code checkout so the manuscript and artwork stay in the artist’s working project. From the code checkout, for example:
+Run `python desktop.py` to open the desktop interface from source. The CLI remains available for scripted work. Use a project folder outside the code checkout so the manuscript and artwork stay in the artist’s working project. From the code checkout, for example:
 
 ```sh
 python studio.py --project "../My Webtoon" init
