@@ -56,13 +56,12 @@ def verify(project):
         page.get_by_text("Production", exact=True).last.click()
         board = base.locator(".bases-kanban-container")
         expect(board).to_be_visible()
-        print("Production view:", board.inner_text(timeout=5000))
-        columns = board.locator(".bases-kanban-column")
-        moving = columns.filter(has_text="Planned").get_by_text("P0001", exact=True)
-        destination = columns.filter(has=page.get_by_text("P0002", exact=True)).get_by_text("P0002", exact=True)
+        cards = board.locator(".bases-kanban-card[draggable='true']")
+        moving = cards.filter(has=page.get_by_text("P0001", exact=True))
+        destination = cards.filter(has=page.get_by_text("P0002", exact=True))
         expect(moving).to_be_visible()
         expect(destination).to_be_visible()
-        moving.drag_to(destination)
+        moving.drag_to(destination, timeout=9000)
         for _ in range(15):
             content = (project.notes / "E01" / "P0001.md").read_text(encoding="utf-8")
             if "status: Drawing" in content:
